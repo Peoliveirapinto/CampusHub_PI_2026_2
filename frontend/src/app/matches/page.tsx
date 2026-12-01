@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Check, UserPlus, Sparkles } from "lucide-react";
+import { ChevronDown, Check, Sparkles, UserPlus, Users, X } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 const ROTA_HUB = "/home_c/login";
@@ -133,6 +133,7 @@ export default function MatchesCorrespondidosPage() {
   const [carregandoMatches, setCarregandoMatches] = useState<boolean>(true);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState<number>(0);
+  const [indiceMatchAtual, setIndiceMatchAtual] = useState<number>(0);
 
   // Filtros do endpoint GET /pareamento/me (PareamentoFiltroDTO: curso, disponibilidade)
   const [filtroCurso, setFiltroCurso] = useState<string>("");
@@ -140,8 +141,8 @@ export default function MatchesCorrespondidosPage() {
   const [menuFiltroAberto, setMenuFiltroAberto] = useState<boolean>(false);
   const menuFiltroRef = useRef<HTMLDivElement>(null);
 
-  // Controle local dos convites enviados nesta sessão (ainda não há endpoint de grupos no backend)
-  const [convidadosIds, setConvidadosIds] = useState<string[]>([]);
+  // Seleção do grupo em formação nesta sessão; o backend ainda não oferece convites de grupo.
+  const [perfisSelecionados, setPerfisSelecionados] = useState<PerfilRespostaApi[]>([]);
 
   // Fecha o dropdown de filtro ao clicar fora
   useEffect(() => {
@@ -299,11 +300,17 @@ export default function MatchesCorrespondidosPage() {
   const limparFiltros = () => {
     setFiltroCurso("");
     setFiltroDisponibilidade("");
+    setIndiceMatchAtual(0);
     setMenuFiltroAberto(false);
   };
 
-  const handleConvidar = (perfilId: string) => {
-    setConvidadosIds((prev) => (prev.includes(perfilId) ? prev : [...prev, perfilId]));
+  const avaliarPerfil = (perfil: PerfilRespostaApi, adicionarAoGrupo: boolean) => {
+    if (adicionarAoGrupo) {
+      setPerfisSelecionados((prev) =>
+        prev.some((selecionado) => selecionado.id === perfil.id) ? prev : [...prev, perfil],
+      );
+    }
+    setIndiceMatchAtual((indice) => indice + 1);
   };
 
   return (
@@ -414,7 +421,10 @@ export default function MatchesCorrespondidosPage() {
                   <select
                     id="filtro-curso"
                     value={filtroCurso}
-                    onChange={(e) => setFiltroCurso(e.target.value)}
+                    onChange={(e) => {
+                      setFiltroCurso(e.target.value);
+                      setIndiceMatchAtual(0);
+                    }}
                     className="w-full bg-[#E5E7EB]/80 text-slate-800 rounded-xl px-3 py-2 text-sm outline-none border border-transparent focus:border-slate-400 focus:bg-white cursor-pointer"
                   >
                     <option value="">Todos os cursos</option>
@@ -436,7 +446,10 @@ export default function MatchesCorrespondidosPage() {
                   <select
                     id="filtro-disponibilidade"
                     value={filtroDisponibilidade}
-                    onChange={(e) => setFiltroDisponibilidade(e.target.value)}
+                    onChange={(e) => {
+                      setFiltroDisponibilidade(e.target.value);
+                      setIndiceMatchAtual(0);
+                    }}
                     className="w-full bg-[#E5E7EB]/80 text-slate-800 rounded-xl px-3 py-2 text-sm outline-none border border-transparent focus:border-slate-400 focus:bg-white cursor-pointer"
                   >
                     <option value="">Qualquer disponibilidade</option>
@@ -470,7 +483,7 @@ export default function MatchesCorrespondidosPage() {
           </div>
         </div>
 
-        {/* Lista de Cards de Match */}
+        {/* Cartão de avaliação de matches */}
         {erroCarga ? (
           <div className="bg-white rounded-[12px] p-8 text-center border border-slate-200 space-y-3">
             <p className="text-sm sm:text-base text-red-600 font-medium">{erroCarga}</p>
@@ -509,7 +522,37 @@ export default function MatchesCorrespondidosPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            {matches.map(({ perfil, pontuacaoMatch }) => {
+            <section className="bg-white border border-slate-200 rounded-[12px] px-5 py-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="font-semibold text-slate-800">
+                  {indiceMatchAtual < matches.length
+                    ? `Perfil ${indiceMatchAtual + 1} de ${matches.length}`
+                    : `${matches.length} perfis avaliados`}
+                </p>
+                <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                  <Users size={18} />
+                  {perfisSelecionados.length} no grupo em formação
+                </p>
+              </div>
+              <div
+                className="h-2 overflow-hidden rounded-full bg-slate-100"
+                role="progressbar"
+                aria-label="Progresso das recomendações"
+                aria-valuemin={0}
+                aria-valuemax={matches.length}
+                aria-valuenow={Math.min(indiceMatchAtual, matches.length)}
+              >
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-[width] duration-300"
+                  style={{
+                    width: `${(Math.min(indiceMatchAtual, matches.length) / matches.length) * 100}%`,
+                  }}
+                />
+              </div>
+            </section>
+
+            {indiceMatchAtual < matches.length ? (() => {
+              const { perfil, pontuacaoMatch } = matches[indiceMatchAtual];
               const semestreAtual = calcularSemestreAtual(
                 perfil.anoDeIngresso,
                 perfil.semestreDeIngresso,
@@ -529,7 +572,9 @@ export default function MatchesCorrespondidosPage() {
 
               const emailAluno = perfil.usuario?.email?.trim() || "";
               const contatoAluno = perfil.contato?.trim() || "";
-              const conviteEnviado = convidadosIds.includes(perfil.id);
+              const jaSelecionado = perfisSelecionados.some(
+                (selecionado) => selecionado.id === perfil.id,
+              );
 
               return (
                 <article
@@ -596,58 +641,90 @@ export default function MatchesCorrespondidosPage() {
                     </div>
                   </div>
 
-                  {/* Caixa Verde: Contato Liberado */}
-                  <div className="sm:ml-14 bg-[#9bfab9] border border-[#015e0c] rounded-[12px] px-6 sm:px-9 py-4 space-y-2.5">
-                    <p className="text-base sm:text-xl font-normal text-black">
-                      Match Mútuo Confirmado! Contato Liberado:
+                  {/* Contato informado no perfil */}
+                  <div className="sm:ml-14 bg-emerald-50 border border-emerald-200 rounded-[12px] px-6 sm:px-9 py-4 space-y-2.5">
+                    <p className="text-base sm:text-xl font-semibold text-emerald-950">
+                      Contato informado no perfil:
                     </p>
                     <div className="flex flex-wrap gap-2.5">
                       {emailAluno && (
-                        <span className="inline-flex items-center bg-[#37f573] text-[#004d18] text-base sm:text-xl font-normal px-4 py-1 rounded-[12px]">
+                        <span className="inline-flex items-center bg-white text-emerald-950 text-base sm:text-xl font-normal px-4 py-1 rounded-[8px]">
                           {emailAluno}
                         </span>
                       )}
                       {contatoAluno && contatoAluno !== emailAluno && (
-                        <span className="inline-flex items-center bg-[#37f573] text-[#004d18] text-base sm:text-xl font-normal px-4 py-1 rounded-[12px]">
+                        <span className="inline-flex items-center bg-white text-emerald-950 text-base sm:text-xl font-normal px-4 py-1 rounded-[8px]">
                           {contatoAluno}
                         </span>
                       )}
                       {!emailAluno && !contatoAluno && (
-                        <span className="text-sm text-[#004d18]">
-                          Contato não informado no perfil.
+                        <span className="text-sm text-emerald-900">
+                          Nenhum contato informado.
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* Botão Convidar para o Grupo */}
-                  <div className="pt-2 flex justify-center">
+                  {/* Ações da recomendação */}
+                  <div className="pt-2 flex flex-col-reverse sm:flex-row justify-center gap-3 sm:gap-5">
                     <button
                       type="button"
-                      onClick={() => handleConvidar(perfil.id)}
-                      disabled={conviteEnviado}
+                      onClick={() => avaliarPerfil(perfil, false)}
+                      className="min-h-[50px] min-w-[180px] px-6 rounded-[10px] border border-slate-300 text-slate-700 text-base font-semibold flex items-center justify-center gap-2 transition hover:bg-slate-50 active:scale-[0.99] cursor-pointer"
+                    >
+                      <X size={20} />
+                      Passar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => avaliarPerfil(perfil, true)}
+                      disabled={jaSelecionado}
                       className={`min-w-[260px] sm:min-w-[320px] h-[50px] px-6 rounded-[12px] text-white text-base sm:text-[19px] font-normal flex items-center justify-center gap-2 transition ${
-                        conviteEnviado
+                        jaSelecionado
                           ? "bg-emerald-600 cursor-default"
                           : "bg-[#0344fd] hover:bg-blue-700 active:scale-[0.99] cursor-pointer"
                       }`}
                     >
-                      {conviteEnviado ? (
-                        <>
-                          <Check size={20} />
-                          Convite enviado
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus size={19} />
-                          Convidar para o Grupo
-                        </>
-                      )}
+                      {jaSelecionado ? <Check size={20} /> : <UserPlus size={19} />}
+                      {jaSelecionado ? "Convite enviado" : "Convidar para o Grupo"}
                     </button>
                   </div>
                 </article>
               );
-            })}
+            })() : (
+              <section className="bg-white rounded-[12px] px-6 py-8 sm:px-10 border border-slate-200 space-y-5 text-center">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
+                  <Check size={24} />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-xl sm:text-2xl font-bold text-slate-900">
+                    Você avaliou todos os perfis
+                  </h3>
+                  <p className="text-sm sm:text-base text-slate-600">
+                    {perfisSelecionados.length > 0
+                      ? `${perfisSelecionados.length} pessoa${perfisSelecionados.length === 1 ? "" : "s"} adicionada${perfisSelecionados.length === 1 ? "" : "s"} ao grupo em formação.`
+                      : "Nenhuma pessoa foi adicionada ao grupo em formação."}
+                  </p>
+                </div>
+                {perfisSelecionados.length > 0 && (
+                  <ul className="mx-auto max-w-xl divide-y divide-slate-100 text-left">
+                    {perfisSelecionados.map((perfil) => (
+                      <li key={perfil.id} className="flex items-center justify-between gap-4 py-3">
+                        <span className="font-semibold text-slate-800">{perfil.nome}</span>
+                        <span className="text-sm text-slate-500">{nomeDoCurso(perfil.curso)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIndiceMatchAtual(0)}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-[#1c38f2] px-5 text-sm font-semibold text-white transition hover:bg-blue-700 cursor-pointer"
+                >
+                  Rever recomendações
+                </button>
+              </section>
+            )}
           </div>
         )}
       </main>
