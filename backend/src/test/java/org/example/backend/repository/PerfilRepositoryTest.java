@@ -1,6 +1,7 @@
 package org.example.backend.repository;
 
 import org.example.backend.model.Perfil;
+import org.example.backend.model.PedidoMatch;
 import org.example.backend.model.Usuario;
 import org.example.backend.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,9 @@ class PerfilRepositoryTest {
 
     @Autowired
     private PerfilRepository perfilRepository;
+
+    @Autowired
+    private PedidoMatchRepository pedidoMatchRepository;
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -97,5 +101,38 @@ class PerfilRepositoryTest {
         Optional<Perfil> recuperado = perfilRepository.findFirstByUsuario(usuario);
         assertTrue(recuperado.isPresent());
         assertEquals("Perfil 1", recuperado.get().getNome());
+    }
+
+    @Test
+    void encontrarMelhoresMatches_DeveExcluirPerfisQueJaReceberamPedido() {
+        Usuario remetente = usuarioRepository.save(new Usuario("remetente@exemplo.com", "senha123"));
+        Usuario usuarioComPedido = usuarioRepository.save(new Usuario("pedido@exemplo.com", "senha123"));
+        Usuario usuarioSemPedido = usuarioRepository.save(new Usuario("livre@exemplo.com", "senha123"));
+
+        Perfil perfilRemetente = salvarPerfil(remetente, "Remetente");
+        Perfil perfilComPedido = salvarPerfil(usuarioComPedido, "Com pedido");
+        Perfil perfilSemPedido = salvarPerfil(usuarioSemPedido, "Sem pedido");
+        pedidoMatchRepository.save(new PedidoMatch(perfilRemetente, perfilComPedido));
+
+        var matches = perfilRepository.encontrarMelhoresMatchesComPontuacao(
+                remetente, 2024, 1, "Curso", "Disponível", null, null, null, null
+        );
+
+        assertEquals(1, matches.size());
+        assertEquals(perfilSemPedido.getId(), ((Perfil) matches.get(0)[0]).getId());
+    }
+
+    private Perfil salvarPerfil(Usuario usuario, String nome) {
+        Perfil perfil = new Perfil();
+        perfil.setUsuario(usuario);
+        perfil.setNome(nome);
+        perfil.setDescricao("Descrição");
+        perfil.setCurso("Curso");
+        perfil.setAnoDeIngresso(2024);
+        perfil.setSemestreDeIngresso(1);
+        perfil.setDisponibilidade("Disponível");
+        perfil.setContato("123456789");
+        perfil.setAreasDeInteresse("Tecnologia");
+        return perfilRepository.save(perfil);
     }
 }

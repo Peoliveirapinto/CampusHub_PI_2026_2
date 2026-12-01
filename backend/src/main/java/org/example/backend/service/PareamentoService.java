@@ -66,10 +66,36 @@ public class PareamentoService {
         );
 
         return resultados.stream()
-                .map(row -> new PareamentoRespostaDTO(
-                        perfilMapper.toPerfilRespostaDTO((Perfil) row[0]),
-                        ((Number) row[1]).intValue()
-                ))
+                .map(row -> {
+                    Perfil candidato = (Perfil) row[0];
+                    int pontuacao = ((Number) row[1]).intValue();
+
+                    if (temAreaEmComum(perfilOrigem.getAreasDeInteresse(), candidato.getAreasDeInteresse())) {
+                        pontuacao += 1;
+                    }
+
+                    return new PareamentoRespostaDTO(
+                            perfilMapper.toPerfilRespostaDTO(candidato),
+                            pontuacao
+                    );
+                })
+                .sorted((a, b) -> Integer.compare(b.pontuacaoMatch(), a.pontuacaoMatch()))
                 .toList();
+    }
+
+    private boolean temAreaEmComum(String areasOrigem, String areasCandidato) {
+        if (areasOrigem == null || areasCandidato == null) return false;
+
+        for (String areaOrigem : areasOrigem.split(",")) {
+            String normalizadaOrigem = areaOrigem.trim().toLowerCase();
+            if (normalizadaOrigem.isEmpty()) continue;
+
+            for (String areaCandidato : areasCandidato.split(",")) {
+                if (normalizadaOrigem.equals(areaCandidato.trim().toLowerCase())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }
