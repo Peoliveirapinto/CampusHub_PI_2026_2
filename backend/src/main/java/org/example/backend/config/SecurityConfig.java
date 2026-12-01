@@ -56,6 +56,7 @@ public class SecurityConfig {
 
                         // 2. Rotas protegidas
                         .requestMatchers("/pareamento/me", "/pareamento/me/**").authenticated()
+                        .requestMatchers("/pedidos-match/**").authenticated()
                         .requestMatchers("/*/me", "/*/me/**").authenticated()
 
                         // 3. Rotas restritas
