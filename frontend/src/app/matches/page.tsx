@@ -4,27 +4,26 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Check, Sparkles, UserPlus, Users, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Check,
+  Inbox,
+  Send,
+  Sparkles,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  calcularSemestreAtual,
+  nomeDoCurso,
+  NOMES_CURSOS,
+  separarAreas,
+} from "../../lib/perfil";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 const ROTA_HUB = "/home_c/login";
-
-// O cadastro guarda o curso como código (value do select em criar_conta).
-// Aqui convertemos para o nome exibido; códigos desconhecidos aparecem como vieram.
-const NOMES_CURSOS: Record<string, string> = {
-  "ciencia-da-computacao": "Ciência da Computação",
-  "sistemas-de-informacao": "Sistemas de Informação",
-  "engenharia-de-computacao": "Engenharia de Computação",
-  "engenharia-mecanica": "Engenharia Mecânica",
-  "engenharia-eletrica": "Engenharia Elétrica",
-  "engenharia-civil": "Engenharia Civil",
-  design: "Design",
-  administracao: "Administração",
-};
-
-function nomeDoCurso(codigo: string): string {
-  return NOMES_CURSOS[codigo] ?? codigo;
-}
 
 // Mesmas opções de disponibilidade das telas de perfil e criação de grupo
 const OPCOES_DISPONIBILIDADE = [
@@ -33,61 +32,6 @@ const OPCOES_DISPONIBILIDADE = [
   "Período Vespertino (Tarde)",
   "Finais de Semana e Horários Livres",
 ];
-
-// Áreas conhecidas (mesmas de criar_perfil / editar_perfil) para separar corretamente
-// "Gestão, Negócios & Inovação", que possui vírgula no próprio nome.
-const AREAS_CONHECIDAS = new Set([
-  "Inteligência Artificial",
-  "Desenvolvimento Web/Apps",
-  "Automação & Hardware",
-  "Internet das Coisas (IoT)",
-  "Visão Computacional & Robótica",
-  "UI/UX & Design de Produto",
-  "Gestão, Negócios & Inovação",
-  "BIM & Construção Civil",
-  "Bioengenharia & Química",
-  "Cibersegurança & Redes",
-  "Ciência de Dados & BI",
-]);
-
-function separarAreas(texto: string): string[] {
-  const pedacos = texto
-    .split(", ")
-    .map((p) => p.trim())
-    .filter(Boolean);
-
-  const resultado: string[] = [];
-  let i = 0;
-
-  while (i < pedacos.length) {
-    let casou = false;
-    for (let tamanho = Math.min(3, pedacos.length - i); tamanho >= 1; tamanho--) {
-      const candidata = pedacos.slice(i, i + tamanho).join(", ");
-      if (AREAS_CONHECIDAS.has(candidata)) {
-        if (!resultado.includes(candidata)) resultado.push(candidata);
-        i += tamanho;
-        casou = true;
-        break;
-      }
-    }
-    if (!casou) {
-      if (!resultado.includes(pedacos[i])) resultado.push(pedacos[i]);
-      i += 1;
-    }
-  }
-
-  return resultado;
-}
-
-// O backend guarda só o ano e o semestre (1 ou 2) de ingresso,
-// então o semestre atual do aluno é calculado a partir da data de hoje.
-function calcularSemestreAtual(anoDeIngresso: number, semestreDeIngresso: number): number {
-  const hoje = new Date();
-  const semestreDoAnoAtual = hoje.getMonth() < 6 ? 1 : 2;
-  const semestre =
-    (hoje.getFullYear() - anoDeIngresso) * 2 + (semestreDoAnoAtual - semestreDeIngresso) + 1;
-  return Math.max(semestre, 1);
-}
 
 // Chave usada por editar_perfil para guardar habilidades no navegador enquanto o backend não persiste
 const chaveHabilidades = (perfilId: string) => `campushub:habilidades:${perfilId}`;
@@ -141,8 +85,10 @@ export default function MatchesCorrespondidosPage() {
   const [menuFiltroAberto, setMenuFiltroAberto] = useState<boolean>(false);
   const menuFiltroRef = useRef<HTMLDivElement>(null);
 
-  // Seleção do grupo em formação nesta sessão; o backend ainda não oferece convites de grupo.
+  // Perfis que receberam um pedido de contato nesta sessão.
   const [perfisSelecionados, setPerfisSelecionados] = useState<PerfilRespostaApi[]>([]);
+  const [enviandoPedidoId, setEnviandoPedidoId] = useState<string | null>(null);
+  const [erroEnvioPedido, setErroEnvioPedido] = useState<string | null>(null);
 
   // Fecha o dropdown de filtro ao clicar fora
   useEffect(() => {
@@ -305,12 +251,44 @@ export default function MatchesCorrespondidosPage() {
   };
 
   const avaliarPerfil = (perfil: PerfilRespostaApi, adicionarAoGrupo: boolean) => {
+    setErroEnvioPedido(null);
     if (adicionarAoGrupo) {
       setPerfisSelecionados((prev) =>
         prev.some((selecionado) => selecionado.id === perfil.id) ? prev : [...prev, perfil],
       );
     }
     setIndiceMatchAtual((indice) => indice + 1);
+  };
+
+  const convidarParaGrupo = async (perfil: PerfilRespostaApi) => {
+    if (enviandoPedidoId) return;
+
+    setEnviandoPedidoId(perfil.id);
+    setErroEnvioPedido(null);
+    try {
+      const resposta = await fetch(`${API_URL}/pedidos-match/${perfil.id}`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (resposta.status === 401 || resposta.status === 403) {
+        router.replace("/login");
+        return;
+      }
+      if (!resposta.ok && resposta.status !== 409) {
+        setErroEnvioPedido("Não foi possível enviar o pedido. Tente novamente.");
+        return;
+      }
+
+      setPerfisSelecionados((prev) =>
+        prev.some((selecionado) => selecionado.id === perfil.id) ? prev : [...prev, perfil],
+      );
+      setMatches((prev) => prev.filter((match) => match.perfil.id !== perfil.id));
+    } catch {
+      setErroEnvioPedido("Não foi possível conectar ao servidor. Tente novamente.");
+    } finally {
+      setEnviandoPedidoId(null);
+    }
   };
 
   return (
@@ -327,12 +305,33 @@ export default function MatchesCorrespondidosPage() {
           <span className="text-[#111827] font-bold text-[19.7px] leading-7">CampusHub</span>
         </Link>
 
-        <Link
-          href={ROTA_HUB}
-          className="font-bold text-lg sm:text-2xl text-[#1c38f2] hover:underline transition"
-        >
-          Voltar ao Hub
-        </Link>
+        <nav className="flex items-center gap-3 sm:gap-6">
+          <Link
+            href="/matches/recebidos"
+            aria-label="Matches recebidos"
+            title="Matches recebidos"
+            className="font-semibold text-sm sm:text-base text-[#1e3a8a] hover:underline transition"
+          >
+            <Inbox size={20} className="sm:hidden" />
+            <span className="hidden sm:inline">Matches recebidos</span>
+          </Link>
+          <Link
+            href="/matches/enviados"
+            aria-label="Matches enviados"
+            title="Matches enviados"
+            className="font-semibold text-sm sm:text-base text-[#1e3a8a] hover:underline transition"
+          >
+            <Send size={20} className="sm:hidden" />
+            <span className="hidden sm:inline">Matches enviados</span>
+          </Link>
+          <Link
+            href={ROTA_HUB}
+            className="font-bold text-lg sm:text-2xl text-[#1c38f2] hover:underline transition"
+          >
+            <span className="sm:hidden">Hub</span>
+            <span className="hidden sm:inline">Voltar ao Hub</span>
+          </Link>
+        </nav>
       </header>
 
       {/* 2. CONTEÚDO PRINCIPAL */}
@@ -529,10 +528,24 @@ export default function MatchesCorrespondidosPage() {
                     ? `Perfil ${indiceMatchAtual + 1} de ${matches.length}`
                     : `${matches.length} perfis avaliados`}
                 </p>
-                <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
-                  <Users size={18} />
-                  {perfisSelecionados.length} no grupo em formação
-                </p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setErroEnvioPedido(null);
+                      setIndiceMatchAtual((indice) => Math.max(0, indice - 1));
+                    }}
+                    disabled={indiceMatchAtual === 0 || enviandoPedidoId !== null}
+                    className="inline-flex min-h-9 items-center gap-2 rounded-[8px] border border-slate-300 px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <ArrowLeft size={17} />
+                    Anterior
+                  </button>
+                  <p className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                    <Users size={18} />
+                    {perfisSelecionados.length} pedidos enviados
+                  </p>
+                </div>
               </div>
               <div
                 className="h-2 overflow-hidden rounded-full bg-slate-100"
@@ -670,25 +683,37 @@ export default function MatchesCorrespondidosPage() {
                     <button
                       type="button"
                       onClick={() => avaliarPerfil(perfil, false)}
-                      className="min-h-[50px] min-w-[180px] px-6 rounded-[10px] border border-slate-300 text-slate-700 text-base font-semibold flex items-center justify-center gap-2 transition hover:bg-slate-50 active:scale-[0.99] cursor-pointer"
+                      disabled={enviandoPedidoId !== null}
+                      className="min-h-[50px] min-w-[180px] px-6 rounded-[10px] border border-slate-300 text-slate-700 text-base font-semibold flex items-center justify-center gap-2 transition hover:bg-slate-50 active:scale-[0.99] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
                     >
                       <X size={20} />
                       Passar
                     </button>
                     <button
                       type="button"
-                      onClick={() => avaliarPerfil(perfil, true)}
-                      disabled={jaSelecionado}
+                      onClick={() => convidarParaGrupo(perfil)}
+                      disabled={jaSelecionado || enviandoPedidoId !== null}
                       className={`min-w-[260px] sm:min-w-[320px] h-[50px] px-6 rounded-[12px] text-white text-base sm:text-[19px] font-normal flex items-center justify-center gap-2 transition ${
                         jaSelecionado
                           ? "bg-emerald-600 cursor-default"
+                          : enviandoPedidoId !== null
+                            ? "bg-[#0344fd] cursor-wait opacity-60"
                           : "bg-[#0344fd] hover:bg-blue-700 active:scale-[0.99] cursor-pointer"
                       }`}
                     >
                       {jaSelecionado ? <Check size={20} /> : <UserPlus size={19} />}
-                      {jaSelecionado ? "Convite enviado" : "Convidar para o Grupo"}
+                      {jaSelecionado
+                        ? "Pedido enviado"
+                        : enviandoPedidoId === perfil.id
+                          ? "Enviando pedido..."
+                          : "Convidar para o Grupo"}
                     </button>
                   </div>
+                  {erroEnvioPedido && (
+                    <p className="text-center text-sm text-red-700" role="alert">
+                      {erroEnvioPedido}
+                    </p>
+                  )}
                 </article>
               );
             })() : (
@@ -702,8 +727,8 @@ export default function MatchesCorrespondidosPage() {
                   </h3>
                   <p className="text-sm sm:text-base text-slate-600">
                     {perfisSelecionados.length > 0
-                      ? `${perfisSelecionados.length} pessoa${perfisSelecionados.length === 1 ? "" : "s"} adicionada${perfisSelecionados.length === 1 ? "" : "s"} ao grupo em formação.`
-                      : "Nenhuma pessoa foi adicionada ao grupo em formação."}
+                      ? `${perfisSelecionados.length} pedido${perfisSelecionados.length === 1 ? "" : "s"} de contato enviado${perfisSelecionados.length === 1 ? "" : "s"}.`
+                      : "Nenhum pedido de contato foi enviado."}
                   </p>
                 </div>
                 {perfisSelecionados.length > 0 && (

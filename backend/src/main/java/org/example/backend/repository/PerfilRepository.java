@@ -27,6 +27,10 @@ public interface PerfilRepository extends JpaRepository<Perfil, UUID> {
         WHERE p.usuario != :usuario
           AND p.anoDeIngresso = :anoDeIngresso
           AND p.semestreDeIngresso = :semestreDeIngresso
+                    AND NOT EXISTS (
+                            SELECT pm.id FROM PedidoMatch pm
+                            WHERE pm.remetente.usuario = :usuario AND pm.destinatario = p
+                    )
           AND (:filtroCurso IS NULL OR p.curso = :filtroCurso)
           AND (:filtroDisponibilidade IS NULL OR p.disponibilidade = :filtroDisponibilidade)
         ORDER BY (
