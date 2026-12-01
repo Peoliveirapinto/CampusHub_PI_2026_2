@@ -18,24 +18,22 @@ public interface PerfilRepository extends JpaRepository<Perfil, UUID> {
 
     @Query("""
         SELECT p, (
-            (CASE WHEN LOWER(p.curso) = LOWER(:curso) THEN 1 ELSE 0 END) +
-            (CASE WHEN LOWER(p.disponibilidade) = LOWER(:disponibilidade) THEN 1 ELSE 0 END) +
-            (CASE WHEN :especializacao IS NOT NULL AND p.especializacao IS NOT NULL AND LOWER(p.especializacao) = LOWER(:especializacao) THEN 1 ELSE 0 END) +
-            (CASE WHEN LOWER(p.areasDeInteresse) LIKE LOWER(CONCAT('%', :areasDeInteresse, '%'))
-                    OR LOWER(:areasDeInteresse) LIKE LOWER(CONCAT('%', p.areasDeInteresse, '%')) THEN 1 ELSE 0 END)
+            (CASE WHEN p.curso = :curso THEN 1 ELSE 0 END) +
+            (CASE WHEN p.disponibilidade = :disponibilidade THEN 1 ELSE 0 END) +
+            (CASE WHEN :especializacao IS NOT NULL AND p.especializacao IS NOT NULL
+                  AND p.especializacao = :especializacao THEN 1 ELSE 0 END)
         )
         FROM Perfil p
         WHERE p.usuario != :usuario
           AND p.anoDeIngresso = :anoDeIngresso
           AND p.semestreDeIngresso = :semestreDeIngresso
-          AND (:filtroCurso IS NULL OR LOWER(p.curso) = LOWER(:filtroCurso))
-          AND (:filtroDisponibilidade IS NULL OR LOWER(p.disponibilidade) = LOWER(:filtroDisponibilidade))
+          AND (:filtroCurso IS NULL OR p.curso = :filtroCurso)
+          AND (:filtroDisponibilidade IS NULL OR p.disponibilidade = :filtroDisponibilidade)
         ORDER BY (
-            (CASE WHEN LOWER(p.curso) = LOWER(:curso) THEN 1 ELSE 0 END) +
-            (CASE WHEN LOWER(p.disponibilidade) = LOWER(:disponibilidade) THEN 1 ELSE 0 END) +
-            (CASE WHEN :especializacao IS NOT NULL AND p.especializacao IS NOT NULL AND LOWER(p.especializacao) = LOWER(:especializacao) THEN 1 ELSE 0 END) +
-            (CASE WHEN LOWER(p.areasDeInteresse) LIKE LOWER(CONCAT('%', :areasDeInteresse, '%'))
-                    OR LOWER(:areasDeInteresse) LIKE LOWER(CONCAT('%', p.areasDeInteresse, '%')) THEN 1 ELSE 0 END)
+            (CASE WHEN p.curso = :curso THEN 1 ELSE 0 END) +
+            (CASE WHEN p.disponibilidade = :disponibilidade THEN 1 ELSE 0 END) +
+            (CASE WHEN :especializacao IS NOT NULL AND p.especializacao IS NOT NULL
+                  AND p.especializacao = :especializacao THEN 1 ELSE 0 END)
         ) DESC, p.nome ASC
     """)
     List<Object[]> encontrarMelhoresMatchesComPontuacao(

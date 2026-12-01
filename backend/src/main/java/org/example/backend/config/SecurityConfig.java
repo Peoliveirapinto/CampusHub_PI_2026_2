@@ -55,13 +55,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
 
                         // 2. Rotas protegidas
+                        .requestMatchers("/pareamento/me", "/pareamento/me/**").authenticated()
                         .requestMatchers("/*/me", "/*/me/**").authenticated()
 
                         // 3. Rotas restritas
+                        .requestMatchers("/pareamento/admin", "/pareamento/admin/**").hasRole(Role.ADMIN.name())
                         .requestMatchers("/*/admin", "/*/admin/**").hasRole(Role.ADMIN.name())
 
-                        // 4. Outras rotas são restritas a admins
-                        .anyRequest().hasRole(Role.ADMIN.name())
+                        // 4. Demais rotas exigem autenticação
+                        .anyRequest().authenticated()
                 // 5. Redireciona os erros de sem autenticação e sem autorização pro GlobalExceptionHandler
                 ).exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->
